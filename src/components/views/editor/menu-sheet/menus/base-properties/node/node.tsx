@@ -1,6 +1,7 @@
 import { useAppForm } from '@/components/forms'
 import { getNodeContentMinWidth } from '@/components/views/editor/graph/utils'
-import { FieldGroup } from '@/components/ui/field'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { TabsContent } from '@/components/ui/tabs'
 import {
     type EditableRegulatoryEdge,
@@ -237,6 +238,20 @@ export function NodeBasePropertiesMenu({ node }: NodeBasePropertiesMenuProps) {
             className="px-4 pb-4 flex min-h-0 flex-col gap-5"
         >
             <FieldGroup className="gap-5">
+                <Field>
+                    <div className="flex flex-row justify-between">
+                        <FieldLabel htmlFor={`node-id-${node.id}`}>
+                            ID
+                        </FieldLabel>
+                        <Input
+                            id={`node-id-${node.id}`}
+                            value={node.id}
+                            readOnly
+                            aria-readonly="true"
+                            className="w-44 cursor-text bg-muted/50 text-muted-foreground focus-visible:border-[#2f81ed89] focus-visible:ring-[#2f81ed89]/50"
+                        />
+                    </div>
+                </Field>
                 <form.AppField
                     name="name"
                     children={(field) => (

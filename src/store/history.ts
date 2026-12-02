@@ -62,7 +62,7 @@ interface HistoryState {
     getBaselinePosition: () => number
     getHistoryPosition: () => number
     canHistoryForward: () => boolean
-    export: (format: InterchangeFormat) => void
+    export: (format: InterchangeFormat) => Promise<void>
     import: (file: File, callback: (error: boolean) => void) => void
     loadModel: (modelId: string, snapshot: InternalGRNModel) => void
     clearLoadedModel: () => void
@@ -533,18 +533,7 @@ export const useChangesTracking = create<HistoryState>()((set, get) => ({
     getHistoryPosition: () => historyJournal.position,
     canHistoryForward: () =>
         historyJournal.position < historyJournal.entries.length,
-    export: (format) => {
-        toast.promise<void>(() => exportModel(get().snapshot, format), {
-            loading: `Exporting model as ${format.toUpperCase()}...`,
-            success: `Model exported as ${format.toUpperCase()}`,
-            error: (err) => ({
-                message: `Failed to export model as ${format.toUpperCase()}`,
-                description: `${err instanceof Error ? err.message : String(err)}`,
-                duration: 5000,
-            }),
-            position: 'top-right',
-        })
-    },
+    export: (format) => exportModel(get().snapshot, format),
     import: (file, callback) => {
         toast.promise(
             async () => {

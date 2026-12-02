@@ -251,18 +251,11 @@ export function validateGraphIncrementally(
         const incomingEdges = indexes.incomingEdgesByTargetId.get(node.id) ?? []
         const nextRules = node.data.rules.map((rule) => {
             ruleEvaluations++
-            const hasTargetConflict = node.data.rules.some(
-                (currentRule) =>
-                    currentRule.id !== rule.id &&
-                    currentRule.target === rule.target
+            const isValid = isRegulatoryRuleExpressionValid(
+                rule.expression,
+                incomingNodes,
+                incomingEdges
             )
-            const isValid =
-                !hasTargetConflict &&
-                isRegulatoryRuleExpressionValid(
-                    rule.expression,
-                    incomingNodes,
-                    incomingEdges
-                )
 
             return rule.isValid === isValid ? rule : { ...rule, isValid }
         })

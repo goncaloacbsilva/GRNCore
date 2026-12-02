@@ -1,4 +1,8 @@
-import { isRegulatoryRuleExpressionValid } from '@/lib/regulatory-rules'
+import {
+    combineRegulatoryRulesByTarget,
+    isRegulatoryRuleExpressionValid,
+    type CombinedRegulatoryRule,
+} from '@/lib/regulatory-rules'
 import {
     InteractionType,
     RegulatoryNodeNameSchema,
@@ -529,7 +533,9 @@ function buildTransitionsEntry(
                         sbmlNodeIdsByInternalId.get(node.id) ?? node.id
                     const sanitizedSbmlNodeId = sanitizeIdentifier(sbmlNodeId)
                     const exportedRules = selectExportedSbmlRules(
-                        buildExactLevelRules(node.data.rules)
+                        buildExactLevelRules(
+                            combineRegulatoryRulesByTarget(node.data.rules)
+                        )
                     )
 
                     return {
@@ -639,8 +645,8 @@ function createSbmlNodeIdMap(nodes: InternalGRNModel['nodes']) {
 }
 
 function buildExactLevelRules(
-    rules: InternalGRNModel['nodes'][number]['data']['rules']
-) {
+    rules: CombinedRegulatoryRule[]
+): CombinedRegulatoryRule[] {
     const sortedRules = [...rules].sort(
         (left, right) => left.target - right.target
     )
@@ -672,8 +678,8 @@ function buildExactLevelRules(
 }
 
 function selectExportedSbmlRules(
-    rules: InternalGRNModel['nodes'][number]['data']['rules']
-) {
+    rules: CombinedRegulatoryRule[]
+): CombinedRegulatoryRule[] {
     if (rules.length <= 1) {
         return rules
     }

@@ -1,4 +1,5 @@
 import type { InternalGRNModel } from '@/lib/schema'
+import { combineRegulatoryRulesByTarget } from '@/lib/regulatory-rules'
 import { assignNodePositions } from './placement'
 import { parseBNetModel } from './parser'
 
@@ -19,10 +20,9 @@ export function exportBNetModel(model: InternalGRNModel): string {
 
     const lines = model.nodes.map((node) => {
         const expression =
-            node.data.rules.find((rule) => rule.expression.trim().length > 0)
-                ?.expression ?? ''
+            combineRegulatoryRulesByTarget(node.data.rules)[0]?.expression ?? ''
 
-        return `${node.data.name}, ${expression.trim()}`
+        return `${node.data.name}, ${expression}`
     })
 
     return [BNET_HEADER, ...lines].join('\n')

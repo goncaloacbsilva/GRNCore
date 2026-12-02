@@ -101,6 +101,43 @@ describe('GINMLInterchanger', () => {
         ])
     })
 
+    it('combines same-target rules with OR when exporting', () => {
+        const model = importGinmlModel(DIRECT_GINML)
+        const nodeC = model.nodes.find((node) => node.id === 'C')
+        if (!nodeC) throw new Error('Expected node C to exist.')
+
+        nodeC.data.rules = [
+            {
+                id: 'retinoic-acid-rule',
+                target: 1,
+                expression: '"Retinoic Acid":1',
+                isValid: true,
+            },
+            {
+                id: 'b-rule',
+                target: 1,
+                expression: '!B',
+                isValid: true,
+            },
+        ]
+
+        const reimported = importGinmlModel(exportGinmlModel(model))
+
+        expect(
+            reimported.nodes
+                .find((node) => node.id === 'C')
+                ?.data.rules.map((rule) => ({
+                    target: rule.target,
+                    expression: rule.expression,
+                }))
+        ).toEqual([
+            {
+                target: 1,
+                expression: '("Retinoic Acid":1) | (!B)',
+            },
+        ])
+    })
+
     it('ignores constitutive parameters when the same level already has explicit rules', () => {
         const model = importGinmlModel(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE gxl SYSTEM "http://ginsim.org/GINML_2_2.dtd">

@@ -200,6 +200,43 @@ describe('SBMLInterchanger', () => {
         expect(xml).toContain('<compartment id="comp1" constant="true"/>')
     })
 
+    it('combines same-target rules with OR when exporting', () => {
+        const model = importSbmlModel(SAMPLE_SBML)
+        const spi1 = model.nodes.find((node) => node.id === 'SPI1')
+        if (!spi1) throw new Error('Expected SPI1 to exist.')
+
+        spi1.data.rules = [
+            {
+                id: 'ra-rule',
+                target: 1,
+                expression: 'RA:1',
+                isValid: true,
+            },
+            {
+                id: 'not-ra-rule',
+                target: 1,
+                expression: '!RA:2',
+                isValid: true,
+            },
+        ]
+
+        const xml = exportSbmlModel(model)
+        const spi1Transition =
+            /<qual:transition qual:id="tr_SPI1_">[\s\S]*?<\/qual:transition>/.exec(
+                xml
+            )?.[0]
+        const functionTerm = '<qual:functionTerm qual:resultLevel="1">'
+        const firstFunctionTermIndex =
+            spi1Transition?.indexOf(functionTerm) ?? -1
+
+        expect(spi1Transition).toBeDefined()
+        expect(spi1Transition).toContain('<or/>')
+        expect(firstFunctionTermIndex).toBeGreaterThan(-1)
+        expect(firstFunctionTermIndex).toBe(
+            spi1Transition?.lastIndexOf(functionTerm)
+        )
+    })
+
     it('sanitizes model and species identifiers for SBML export', () => {
         const xml = exportSbmlModel({
             title: 'Untitled model #1',

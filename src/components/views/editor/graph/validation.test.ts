@@ -129,6 +129,29 @@ describe('incremental graph validation', () => {
         expect(result.edgesChanged).toBe(false)
     })
 
+    it('validates same-target rules independently', () => {
+        const graph = makeSyntheticGraph()
+        const node = graph.nodes[0]
+        if (!node) throw new Error('Expected node-0 to exist.')
+
+        node.data.rules.push({
+            id: 'second-rule-0',
+            target: 1,
+            expression: 'N999:1',
+            isValid: false,
+        })
+
+        const result = validateGraphIncrementally(
+            graph.nodes,
+            graph.edges,
+            null
+        )
+        const validatedRules = result.nodes[0]?.data.rules
+
+        expect(validatedRules).toHaveLength(2)
+        expect(validatedRules?.every((rule) => rule.isValid)).toBe(true)
+    })
+
     it('revalidates the former target when an edge is deleted', () => {
         const graph = makeSyntheticGraph()
         const initial = validateGraphIncrementally(

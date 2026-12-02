@@ -4,6 +4,7 @@ import {
     type InternalGRNModel,
     type RegulatoryNodeProperties,
 } from '@/lib/schema'
+import { combineRegulatoryRulesByTarget } from '@/lib/regulatory-rules'
 import type { Edge, Node } from '@xyflow/react'
 import {
     buildGinmlAnnotationObject,
@@ -352,32 +353,20 @@ function buildNodeObject(
     }
 ): XmlRecord {
     const style = node.style
-    const groupedRules = new Map<number, string[]>()
-    for (const rule of node.data.rules) {
-        const expressions = groupedRules.get(rule.target) ?? []
-        expressions.push(rule.expression.trim())
-        groupedRules.set(rule.target, expressions)
-    }
+    const groupedRules = combineRegulatoryRulesByTarget(node.data.rules)
 
     const values: XmlRecord[] = []
     const parameters: XmlRecord[] = []
 
-    for (const [target, expressions] of groupedRules) {
-        const literalExpressions = expressions.filter((expression) =>
-            /^\d+$/.test(expression)
-        )
-        const directExpressions = expressions.filter(
-            (expression) => !/^\d+$/.test(expression)
-        )
-
-        if (directExpressions.length > 0) {
+    for (const { target, expression } of groupedRules) {
+        if (!/^\d+$/.test(expression)) {
             values.push({
                 '@_val': String(target),
-                exp: directExpressions.map((expression) => ({
+                exp: {
                     '@_str': toGinmlExpressionSyntax(expression),
-                })),
+                },
             })
-        } else if (literalExpressions.length > 0) {
+        } else {
             parameters.push({
                 '@_val': String(target),
             })

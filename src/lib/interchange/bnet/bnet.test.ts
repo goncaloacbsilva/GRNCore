@@ -111,6 +111,21 @@ describe('BooleanNetworkInterchanger', () => {
         expect(text).toContain('Gal80, !gal')
     })
 
+    it('combines same-target rules with OR when exporting', () => {
+        const model = importBNetModel(SAMPLE_BNET)
+        const ash1 = model.nodes.find((node) => node.data.name === 'Ash1')
+        if (!ash1) throw new Error('Expected Ash1 to exist.')
+
+        ash1.data.rules.push({
+            id: 'alternate-ash1-rule',
+            target: 1,
+            expression: '!gal',
+            isValid: true,
+        })
+
+        expect(exportBNetModel(model)).toContain('Ash1, (gal & Cbf1) | (!gal)')
+    })
+
     it('round-trips the supported subset', async () => {
         const interchanger = new BooleanNetworkInterchanger()
         const exported = await interchanger.export(importBNetModel(SAMPLE_BNET))

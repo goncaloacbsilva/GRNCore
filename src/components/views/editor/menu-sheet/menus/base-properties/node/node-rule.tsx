@@ -5,7 +5,6 @@ import {
 } from '@/lib/regulatory-rules'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
-import { Separator } from '@/components/ui/separator'
 import {
     type EditableRegulatoryEdge,
     RegulatoryNodeRuleSchema,
@@ -17,13 +16,10 @@ import { useStore } from '@tanstack/react-form'
 import { type Edge, type Node } from '@xyflow/react'
 import { Trash2Icon } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { Fragment } from 'react/jsx-runtime'
 
 const targetSchema = RegulatoryNodeRuleSchema.shape.target
 
 interface NodeRuleProps {
-    ruleKey: number
-    ruleCount: number
     rule: RegulatoryNodeRule
     node: Node<RegulatoryNodeProperties>
     incomingNodes: Node<RegulatoryNodeProperties>[]
@@ -35,8 +31,6 @@ interface NodeRuleProps {
 }
 
 export function NodeRule({
-    ruleKey,
-    ruleCount,
     rule,
     node,
     incomingNodes,
@@ -67,23 +61,10 @@ export function NodeRule({
                     incomingNodes,
                     incomingEdges
                 )
-                const conflict = node.data.rules.some(
-                    (currentRule) =>
-                        currentRule.id !== rule.id &&
-                        currentRule.target === value.target
-                )
 
                 return {
                     fields: {
                         ...schemaErrors?.fields,
-                        ...(conflict && {
-                            target: [
-                                ...(schemaErrors?.fields?.target ?? []),
-                                {
-                                    message: 'Target level value conflict',
-                                },
-                            ],
-                        }),
                         ...(expressionError && {
                             expression: [
                                 ...(schemaErrors?.fields?.expression ?? []),
@@ -100,31 +81,17 @@ export function NodeRule({
     const formValues = useStore(form.store, (state) => state.values)
     const previousTargetRef = useRef(targetValue)
     const latestFormValuesRef = useRef(formValues)
-    const latestNodeRulesRef = useRef(node.data.rules)
     const latestIncomingNodesRef = useRef(incomingNodes)
     const latestIncomingEdgesRef = useRef(incomingEdges)
     const latestRuleRef = useRef(rule)
     const latestUpdateCallbackRef = useRef(updateCallback)
-    const hasTargetConflict = node.data.rules.some(
-        (currentRule) =>
-            currentRule.id !== rule.id && currentRule.target === rule.target
-    )
-
     useEffect(() => {
         latestFormValuesRef.current = formValues
-        latestNodeRulesRef.current = node.data.rules
         latestIncomingNodesRef.current = incomingNodes
         latestIncomingEdgesRef.current = incomingEdges
         latestRuleRef.current = rule
         latestUpdateCallbackRef.current = updateCallback
-    }, [
-        formValues,
-        incomingEdges,
-        incomingNodes,
-        node.data.rules,
-        rule,
-        updateCallback,
-    ])
+    }, [formValues, incomingEdges, incomingNodes, rule, updateCallback])
 
     const persistRuleValues = () => {
         const values = latestFormValuesRef.current
@@ -141,10 +108,6 @@ export function NodeRule({
         const target = targetParseResult.success
             ? targetParseResult.data
             : currentRule.target
-        const hasConflict = latestNodeRulesRef.current.some(
-            (nodeRule) =>
-                nodeRule.id !== currentRule.id && nodeRule.target === target
-        )
         const isExpressionValid = isRegulatoryRuleExpressionValid(
             values.expression,
             latestIncomingNodesRef.current,
@@ -154,8 +117,7 @@ export function NodeRule({
         latestUpdateCallbackRef.current(currentRule.id, {
             ...values,
             target,
-            isValid:
-                targetParseResult.success && !hasConflict && isExpressionValid,
+            isValid: targetParseResult.success && isExpressionValid,
         })
     }
 
@@ -196,23 +158,6 @@ export function NodeRule({
     }, [form, rule.expression])
 
     useEffect(() => {
-        if (!hasTargetConflict && !shouldValidateRef.current) {
-            return
-        }
-
-        shouldValidateRef.current = true
-
-        if (hasTargetConflict) {
-            form.setFieldMeta('target', (prev) => ({
-                ...prev,
-                isTouched: true,
-            }))
-        }
-
-        void form.validateField('target', 'change')
-    }, [form, hasTargetConflict])
-
-    useEffect(() => {
         if (
             shouldValidateRef.current ||
             (formValues.target === rule.target &&
@@ -233,27 +178,18 @@ export function NodeRule({
             return
         }
 
-        const hasConflict = node.data.rules.some(
-            (currentRule) =>
-                currentRule.id !== rule.id &&
-                currentRule.target === formValues.target
-        )
-
         updateCallback(rule.id, {
             ...formValues,
-            isValid:
-                !hasConflict &&
-                isRegulatoryRuleExpressionValid(
-                    formValues.expression,
-                    incomingNodes,
-                    incomingEdges
-                ),
+            isValid: isRegulatoryRuleExpressionValid(
+                formValues.expression,
+                incomingNodes,
+                incomingEdges
+            ),
         })
     }, [
         formValues,
         incomingEdges,
         incomingNodes,
-        node.data.rules,
         rule.id,
         targetValue,
         updateCallback,
@@ -267,17 +203,12 @@ export function NodeRule({
         }
 
         const targetParseResult = targetSchema.safeParse(target)
-        const hasConflict = node.data.rules.some(
-            (currentRule) =>
-                currentRule.id !== rule.id && currentRule.target === target
-        )
         const isExpressionValid = isRegulatoryRuleExpressionValid(
             expression,
             incomingNodes,
             incomingEdges
         )
-        const isValid =
-            targetParseResult.success && !hasConflict && isExpressionValid
+        const isValid = targetParseResult.success && isExpressionValid
 
         if (rule.isValid === isValid) {
             return
@@ -287,14 +218,7 @@ export function NodeRule({
             ...formValues,
             isValid,
         })
-    }, [
-        formValues,
-        incomingEdges,
-        incomingNodes,
-        node.data.rules,
-        rule,
-        updateCallback,
-    ])
+    }, [formValues, incomingEdges, incomingNodes, rule, updateCallback])
 
     const handleFocusCapture = () => {
         isRuleFocusedRef.current = true
@@ -314,70 +238,67 @@ export function NodeRule({
     }
 
     return (
-        <Fragment key={ruleKey}>
-            <div
-                ref={ruleContainerRef}
-                className="group ml-3 mr-3 flex flex-col p-1"
-                onFocusCapture={handleFocusCapture}
-                onBlurCapture={handleBlurCapture}
-            >
-                <FieldGroup className="flex flex-col items-center gap-4 pt-2 pb-2">
-                    <form.AppField
-                        name="target"
-                        children={(field) => (
-                            <field.NumberField
-                                label="Target Level"
-                                placeholder=""
-                                inputClassName="w-63"
-                                min={targetSchema.minValue ?? undefined}
-                                max={node.data.activityLevels}
-                            />
-                        )}
-                    />
-                    <form.AppField
-                        name="expression"
-                        children={(field) => (
-                            <field.RuleEditorField
-                                label="Logical expression"
-                                placeholder="Regulatory logical expression"
-                                tooltip={
-                                    <div className="flex flex-col">
-                                        <strong>
-                                            Insert node regulatory expression
-                                        </strong>
-                                        <span>
-                                            For syntax refer to:{' '}
-                                            <a
-                                                className="hover:underline"
-                                                target="_blank"
-                                                href="https://colomoto.github.io"
-                                            >
-                                                https://colomoto.github.io
-                                            </a>
-                                        </span>
-                                    </div>
-                                }
-                                variableSuggestions={variableSuggestions}
-                                variableActivityLevels={variableActivityLevels}
-                                onBlur={persistRuleValues}
-                            />
-                        )}
-                    />
-                </FieldGroup>
-                <div className="flex w-full justify-end pb-2">
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        className="w-full"
-                        onClick={() => removeCallback(rule.id)}
-                    >
-                        <Trash2Icon />
-                        Delete expression
-                    </Button>
-                </div>
+        <div
+            ref={ruleContainerRef}
+            className="group mx-3 flex flex-col py-1"
+            onFocusCapture={handleFocusCapture}
+            onBlurCapture={handleBlurCapture}
+        >
+            <FieldGroup className="flex flex-col items-center gap-4 pt-2 pb-2">
+                <form.AppField
+                    name="target"
+                    children={(field) => (
+                        <field.NumberField
+                            label="Target Level"
+                            placeholder=""
+                            inputClassName="w-63"
+                            min={targetSchema.minValue ?? undefined}
+                            max={node.data.activityLevels}
+                        />
+                    )}
+                />
+                <form.AppField
+                    name="expression"
+                    children={(field) => (
+                        <field.RuleEditorField
+                            label="Logical expression"
+                            placeholder="Regulatory logical expression"
+                            tooltip={
+                                <div className="flex flex-col">
+                                    <strong>
+                                        Insert node regulatory expression
+                                    </strong>
+                                    <span>
+                                        For syntax refer to:{' '}
+                                        <a
+                                            className="hover:underline"
+                                            target="_blank"
+                                            href="https://colomoto.github.io"
+                                        >
+                                            https://colomoto.github.io
+                                        </a>
+                                    </span>
+                                </div>
+                            }
+                            variableSuggestions={variableSuggestions}
+                            variableActivityLevels={variableActivityLevels}
+                            onBlur={persistRuleValues}
+                        />
+                    )}
+                />
+            </FieldGroup>
+            <div className="flex w-full justify-end pb-2">
+                <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => removeCallback(rule.id)}
+                >
+                    <Trash2Icon />
+                    Delete expression
+                </Button>
             </div>
-            <Separator hidden={ruleKey === ruleCount - 1} className="my-1" />
-        </Fragment>
+        </div>
     )
 }
