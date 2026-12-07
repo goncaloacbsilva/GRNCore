@@ -7,7 +7,7 @@ import fs from 'fs'
 
 const repositoryName = process.env.GITHUB_REPOSITORY?.split('/')[1]
 const githubPagesBase =
-    process.env.GITHUB_ACTIONS === 'true' && repositoryName
+    process.env.GITHUB_PAGES === 'true' && repositoryName
         ? `/${repositoryName}/`
         : '/'
 
