@@ -6,6 +6,7 @@
       "name": "grn-core",
       "dependencies": {
         "@base-ui/react": "^1.6.0",
+        "@grn-core/model-fetchers": "https://github.com/goncaloacbsilva/GRNCore-Models/releases/download/model-fetchers-v0.1.7/grn-core-model-fetchers-0.1.7.tgz",
         "@lexical/code-core": "^0.44.0",
         "@lexical/code-shiki": "^0.44.0",
         "@lexical/extension": "^0.44.0",
@@ -30,7 +31,6 @@
         "dayjs": "^1.11.21",
         "fast-xml-parser": "^5.9.3",
         "fflate": "^0.8.3",
-        "@grn-core/model-fetchers": "https://github.com/goncaloacbsilva/GRNCore-Models/releases/download/model-fetchers-v0.1.7/grn-core-model-fetchers-0.1.7.tgz",
         "lexical": "^0.44.0",
         "lodash": "^4.18.1",
         "lucide-react": "^1.14.0",
@@ -59,6 +59,7 @@
       "devDependencies": {
         "@eslint/js": "^9.39.1",
         "@tanstack/router-plugin": "^1.168.19",
+        "@tauri-apps/cli": "1.0.0",
         "@types/animejs": "^3.1.13",
         "@types/lodash": "^4.17.24",
         "@types/node": "^25.2.3",
@@ -557,6 +558,26 @@
     "@tanstack/store": ["@tanstack/store@0.11.0", "", {}, "sha512-WlzzCt3xi0G6pCAJu1U+2jiECwabETDpQDi3hfkFZvJii9AuZqEKbOiVarX1/bWhTNjU486yQtJCCasi/0q+Cw=="],
 
     "@tanstack/virtual-file-routes": ["@tanstack/virtual-file-routes@1.162.0", "", {}, "sha512-uhOeFyxLcU41HzvrxsGpiWdcMbScY1EDgbZ5K7DVRMYInbLYWAC0EA/kx9wXAoSM8q82bUG2hRl8+EAjE6XAbA=="],
+
+    "@tauri-apps/cli": ["@tauri-apps/cli@1.0.0", "", { "optionalDependencies": { "@tauri-apps/cli-darwin-arm64": "1.0.0", "@tauri-apps/cli-darwin-x64": "1.0.0", "@tauri-apps/cli-linux-arm-gnueabihf": "1.0.0", "@tauri-apps/cli-linux-arm64-gnu": "1.0.0", "@tauri-apps/cli-linux-arm64-musl": "1.0.0", "@tauri-apps/cli-linux-x64-gnu": "1.0.0", "@tauri-apps/cli-linux-x64-musl": "1.0.0", "@tauri-apps/cli-win32-ia32-msvc": "1.0.0", "@tauri-apps/cli-win32-x64-msvc": "1.0.0" }, "bin": { "tauri": "tauri.js" } }, "sha512-4eHnk3p0xnCXd9Zel3kLvdiiSURnN98GMFvWUAdirm5AjyOjcx8TIET/jqRYmYKE5yd+LMQqYMUfHRwA6JJUkg=="],
+
+    "@tauri-apps/cli-darwin-arm64": ["@tauri-apps/cli-darwin-arm64@1.0.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-0ryomgLjdpylXypMPVXLU3PZCde3Sw5nwN4coUhBcHPBLFRb8QPet+nweVK/HiZ3mxg8WeIazvpx2s8hS0l2GQ=="],
+
+    "@tauri-apps/cli-darwin-x64": ["@tauri-apps/cli-darwin-x64@1.0.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-oejvYUT4dEfzBi+FWMj+CMz4cZ6C2gEFHrUtKVLdTXr8Flj5UTwdB1YPGQjiOqk73LOI7cB/vXxb9DZT+Lrxgg=="],
+
+    "@tauri-apps/cli-linux-arm-gnueabihf": ["@tauri-apps/cli-linux-arm-gnueabihf@1.0.0", "", { "os": "linux", "cpu": "arm" }, "sha512-yAu78v8TeXNx/ETS5F2G2Uw/HX+LQvZkX94zNiqFsAj7snfWI/IqSUM52OBrdh/D0EC9NCdjUJ7Vuo32uxf7tg=="],
+
+    "@tauri-apps/cli-linux-arm64-gnu": ["@tauri-apps/cli-linux-arm64-gnu@1.0.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-YFUN/S58AN317njAynzcQ+EHhRsCDXqmp5g9Oiqmcdg1vU7fPWZivVLc1WHz+0037C7JnsX5PtKpNYewP/+Oqw=="],
+
+    "@tauri-apps/cli-linux-arm64-musl": ["@tauri-apps/cli-linux-arm64-musl@1.0.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-al+TxMGoNVikEvRQfMyYE/mdjUcUNMo5brkCIAb+fL4rWQlAhAnYVzmg/rM8N4nhdXm1MOaYAagQmxr8898dNA=="],
+
+    "@tauri-apps/cli-linux-x64-gnu": ["@tauri-apps/cli-linux-x64-gnu@1.0.0", "", { "os": "linux", "cpu": "x64" }, "sha512-KQmYlYyGpn6/2kSl9QivWG6EIepm6PJd57e6IKmYwAyNhLr2XfGl1CLuocUQQgO+jprjT70HXp+MXD0tcB0+Sw=="],
+
+    "@tauri-apps/cli-linux-x64-musl": ["@tauri-apps/cli-linux-x64-musl@1.0.0", "", { "os": "linux", "cpu": "x64" }, "sha512-Qpaq5lZz569Aea6jfrRchgfEJaOrfLpCRBATcF8CJFFwVKmfCUcoV+MxbCIW30Zqw5Y06njC/ffa3261AV/ZIQ=="],
+
+    "@tauri-apps/cli-win32-ia32-msvc": ["@tauri-apps/cli-win32-ia32-msvc@1.0.0", "", { "os": "win32", "cpu": "ia32" }, "sha512-e2DzFqEMI+s+gv14UupdI91gPxTbUJTbbfQlTHdQlOsTk4HEZTsh+ibAYBcCLAaMRW38NEsFlAUe1lQA0iRu/w=="],
+
+    "@tauri-apps/cli-win32-x64-msvc": ["@tauri-apps/cli-win32-x64-msvc@1.0.0", "", { "os": "win32", "cpu": "x64" }, "sha512-lWSs90pJeQX+L31IqIzmRhwLayEeyTh7mga0AxX8G868hvdLtcXCQA/rKoFtGdVLuHAx4+M+CBF5SMYb76xGYA=="],
 
     "@ts-morph/common": ["@ts-morph/common@0.27.0", "", { "dependencies": { "fast-glob": "^3.3.3", "minimatch": "^10.0.1", "path-browserify": "^1.0.1" } }, "sha512-Wf29UqxWDpc+i61k3oIOzcUfQt79PIT9y/MWfAGlrkjg6lBC1hwDECLXPVJAhWjiGbfBCxZd65F/LIZF3+jeJQ=="],
 
