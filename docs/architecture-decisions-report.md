@@ -1,12 +1,12 @@
 # GRN Core Architecture Decisions Report
 
-**Scope.** This report was reconstructed from the current `main` codebase at `cf99255` (18 August 2026) and the complete locally available Git history: 405 commits across `main`, feature branches, remote-tracking branches, and the performance-test WIP commits. Commit messages are useful evidence of intent, but the current implementation is the source of truth. Decisions marked **superseded** describe an important architectural transition rather than a current dependency.
+**Scope.** This report was reconciled against the current checkout at `196074f` (31 October 2026) and the complete locally available Git history: 419 commits across `main`, feature branches, remote-tracking branches, and the performance-test WIP commits. The checkout is the `performance` branch, nine commits ahead of `main` at `b550d43`; branch-specific decisions are identified explicitly. Commit messages are useful evidence of intent, but the current implementation is the source of truth. Decisions marked **superseded** describe an important architectural transition rather than a current dependency.
 
 ## Executive Summary
 
-GRN Core is a browser-first, static React application for editing gene regulatory networks. Its architecture centres on a stable internal graph model and keeps external formats, browser persistence, UI state, and graph-canvas state at explicit boundaries. The major evolutionary pattern is replacing generic infrastructure with domain-specific implementations where generic behaviour exposed editor correctness or performance problems.
+GRN Core is a browser-first, static React application for editing gene regulatory networks. Its architecture centres on a stable internal graph model and keeps external formats, browser persistence, UI state, graph-canvas state, and remote data sources at explicit boundaries. The major evolutionary pattern is replacing generic infrastructure with domain-specific implementations where generic behaviour exposed editor correctness or performance problems.
 
-The clearest examples are the migration from G6 to React Flow, from generic Zustand time travel to a custom graph-history journal, and from a general bioLQM conversion layer to format-specific import/export implementations.
+The clearest examples are the migration from G6 to React Flow, from generic Zustand time travel to a custom graph-history journal, and from a general bioLQM conversion layer to format-specific import/export implementations. The `performance` branch extends this pattern by making validation, dragging, history application, and persistence proportional to semantic or local changes rather than to the complete graph wherever possible.
 
 ## Current Architecture
 
@@ -16,16 +16,22 @@ Routes and layouts (TanStack Router)
     +-- Models: local metadata and community catalogues
     |       |
     |       +-- OPFS persistence / remote catalogue cache
+    |       +-- Community source adapters and model downloads
     |
     +-- Editor route
             |
             +-- React Flow canvas and custom regulatory elements
-            +-- Zustand UI state
+            +-- Zustand UI state / local theme preferences
             +-- Domain-aware history journal
             +-- InternalGRNModel (canonical model boundary)
                     |
                     +-- Zod schemas and regulatory-rule validation
                     +-- BNET / SBML-qual / GINML / ZGINML interchangers
+                    +-- OPFS snapshots serialized in a Web Worker
+
+External browser requests
+    +-- Community catalogue/model sources through model-fetcher adapters
+    +-- NCBI gene-name suggestions (optional enhancement)
 ```
 
 ## Decisions
@@ -34,9 +40,11 @@ Routes and layouts (TanStack Router)
 
 **Decision.** GRN Core is built with React and Vite, deployed as static files to GitHub Pages. It has no application server or database in the current architecture.
 
-**Evidence.** The initial GitHub Pages deployment was added in `e54c426` and the base-path correction followed in `674f687`. The current deployment workflow builds `dist` and deploys it with GitHub Pages; `vite.config.ts` derives the base path from `import.meta.env.BASE_URL`.
+**Evidence.** The initial GitHub Pages deployment was added in `e54c426` and the base-path correction followed in `674f687`. The current deployment workflow builds `dist` and deploys it with GitHub Pages. The Vite configuration selects the repository base path during CI, generates a `404.html` SPA fallback, enables route-level code splitting, and isolates large vendor groups such as React Flow, Monaco, and Lexical.
 
 **Why it matters.** This keeps the tool platform-independent and cheap to operate, but shifts durable-data responsibility to the browser and export files. The local-model UI explicitly communicates that browser storage may be cleared, so exports are the portable backup mechanism.
+
+**Implementation boundary.** Electron, Tauri, and CEF are possible future wrappers, but the repository contains no desktop-packaging configuration. They are not part of the implemented architecture, and offline use should not be attributed to a packaged build.
 
 **Current code.** `.github/workflows/deploy.yml`, `vite.config.ts`, and `src/routes/models/local.tsx`.
 
@@ -72,7 +80,9 @@ Routes and layouts (TanStack Router)
 
 **Why it matters.** Imported or partially edited models can be represented in the UI without allowing malformed values to silently propagate as valid domain data. It also gives importers and forms a shared contract.
 
-**Current code.** `src/lib/schema/`, `src/routes/edit.$modelId.tsx`, and `src/routes/models/local.tsx`.
+**Performance-branch refinement.** Commit `e635caa` separates semantic changes from presentation-only changes and validates only affected rules and interaction levels. Stable maps index nodes and incoming/outgoing edges, so selection, position, and routing changes do not trigger full-graph semantic validation.
+
+**Current code.** `src/lib/schema/`, `src/routes/edit.$modelId.tsx`, `src/routes/models/local.tsx`, and `src/components/views/editor/graph/validation.ts` on the `performance` branch.
 
 ### 5. Treat regulatory rules as a language, not free-form strings
 
@@ -86,25 +96,29 @@ Routes and layouts (TanStack Router)
 
 **Current code.** `src/lib/regulatory-rules/` and the validity reconciliation in `src/components/views/editor/graph/graph.tsx`.
 
-### 6. Separate canvas state, UI state, and durable model state
+### 6. Separate canvas state, UI state, history state, and durable model state
 
-**Decision.** React Flow owns immediate canvas node/edge state; Zustand stores cross-component editor UI state and small application-state stores; the history store owns the loaded model snapshot and persistence boundary.
+**Decision.** React Flow owns immediate canvas node/edge state; Zustand stores cross-component editor UI state and small application-state stores; the history store owns the loaded model snapshot and persistence boundary; OPFS stores durable model data.
 
-**Evidence.** `useNodesState` and `useEdgesState` are local to `Graph`, while `useEditorStore` contains dialogs, modes, selection IDs, clipboard, theme preferences, and transient guards. Its persisted subset is stored in `localStorage`. `useChangesTracking` loads/saves the actual model snapshot. This split started with the state-management milestone `5f561fa` and evolved as history and persistence were introduced.
+**Evidence.** `useNodesState` and `useEdgesState` are local to `Graph`, while `useEditorStore` contains dialogs, modes, selection IDs, clipboard, theme preferences, and transient guards. Its `localStorage` partialization contains only custom node themes. `useChangesTracking` loads/saves the current model snapshot and keeps the undo/redo journal in memory. This split started with the state-management milestone `5f561fa` and evolved as history and persistence were introduced.
 
 **Why it matters.** The graph canvas remains responsive and library-native; UI preferences survive refreshes without making them part of the biological model; saved models are not coupled to every editor interaction.
 
 **Trade-off.** State ownership must be respected carefully. History application uses explicit flags such as `isApplyingHistory` and `isSnapshotPaused` to avoid recording programmatic canvas updates as user edits.
 
+**Important boundary.** Selection, viewport configuration, clipboard contents, and the undo/redo journal are not persisted across browser sessions. The durable graph snapshot is persisted in OPFS; UI preference persistence is currently limited to custom node themes.
+
 **Current code.** `src/store/editor.ts`, `src/store/history.ts`, and `src/components/views/editor/graph/graph.tsx`.
 
 ### 7. Replace generic time travel with a domain-aware history journal
 
-**Decision.** Undo/redo is implemented as a bounded custom journal of forward and backward `microdiff` patches over canonical graph snapshots.
+**Decision.** Undo/redo is implemented as a bounded custom journal of forward and backward `microdiff` patches over one canonical graph state.
 
 **Evolution.** The first implementation used `zustand-travel`/Travels (`3e92826`, `888559b`, and `b660d77`). It was patched to stop tracking selection state (`bd4b7c8` and `eacb7c2`) and bounded to 100 entries (`6a28ce5`). Commit `9a05ef3`, _History (#31)_, replaced the generic middleware with the current journal.
 
 **Rationale.** A graph editor generates framework-level mutations that are not meaningful user edits: selection, dragging, measurements, dimensions, z-indexes, accessibility fields, and validity recalculation. The journal canonicalizes snapshots, filters that noise, discards the redo tail after a new edit, stores inverse patches for undo, groups multi-step operations, and keeps at most 100 entries.
+
+**Performance-branch refinement.** Commit `26d4194` removes the full `afterState` snapshot from every entry. The journal now retains patches plus one canonical state, preserves object identity for unaffected elements when applying history, and passes the same mutations to persistence. Memory therefore grows with recorded changes rather than with one full model copy per history entry.
 
 **Important boundary.** Model title and model annotations are deliberately outside graph history. The current comment in `sanitizeSnapshot` makes this explicit. That is a product decision, not an omission.
 
@@ -120,9 +134,13 @@ Routes and layouts (TanStack Router)
 
 **Why it matters.** OPFS suits large structured local data better than using `localStorage` for models, while metadata can be listed without reading every snapshot. The serialized write queue prevents concurrent metadata/snapshot operations from racing.
 
+**Performance-branch refinement.** Commit `26d4194` moves snapshot parsing and serialization to a Web Worker when available, removes pretty-print whitespace from snapshot files, coalesces pending writes per model, and allows mutation batches to update a worker-held snapshot. Route transitions can flush pending saves. These measures keep full-model JSON work and obsolete intermediate saves away from the main interaction path.
+
 **Trade-off.** The storage is browser-origin scoped and can be evicted; there is no cross-device synchronization. The application provides import/export and warns users accordingly.
 
-**Current code.** `src/lib/persistence/opfs-storage.ts`, `src/store/persistence.ts`, and `src/routes/models/local.tsx`.
+**Implementation boundary.** OPFS persists the latest model snapshot and catalogue cache. The current application does not persist historical model versions or provide a crash-recovery journal, so OPFS capability should not be described as implemented versioning or recovery.
+
+**Current code.** `src/lib/persistence/opfs-storage.ts`, `src/lib/persistence/snapshot-serializer.ts`, `src/lib/persistence/snapshot-serializer.worker.ts`, `src/store/persistence.ts`, and `src/routes/models/local.tsx`.
 
 ### 9. Use an interchanger port with format-specific adapters
 
@@ -134,7 +152,7 @@ Routes and layouts (TanStack Router)
 
 **Trade-off.** More domain code is owned locally, but behaviour is explicit and format-specific tests protect it.
 
-**Current code.** `src/lib/interchange/base.ts`, `src/lib/interchange/interchanger.ts`, and `src/lib/interchange/{bnet,sbml,ginml,zginml}`.
+**Current code.** `src/lib/interchange/base.ts`, `src/lib/interchange/interchanger.ts`, `src/lib/interchange/{bnet,sbml,ginml}/`, and `src/lib/interchange/zginml.ts`.
 
 ### 10. Preserve rich annotations through a shared persisted representation
 
@@ -164,9 +182,13 @@ Routes and layouts (TanStack Router)
 
 **Evidence.** Community models were introduced in `a1b8813`; catalogue persistence appears in `809770c`; `cf99255` added version metadata and freshness handling. The community route renders cached entries first, attempts a refresh, and retains cached data when a refresh fails.
 
+**Source boundary.** Catalogue discovery is delegated to the versioned `@grn-core/model-fetchers` package, which exposes supported sources, catalogue fetching, version lookup, and source adapters. BioModels and GINsim downloads currently have source-specific handling in the application because their file-discovery and raw-file APIs require additional logic.
+
 **Why it matters.** Browsing does not depend on every network request succeeding, while catalogue changes can still become visible promptly. Copying a community model locally establishes clear ownership: the imported model can be edited and persisted without mutating the remote source.
 
 **Trade-off.** Cached catalogue metadata may be stale for up to the refresh policy and source-specific downloading still has to handle different APIs.
+
+**Performance-branch refinement.** Commit `ff10e00` makes the copy workflow an explicit download, preparation, conversion, save, and navigation pipeline. Each stage has user-visible progress and bounded network requests, and the imported remote model becomes an ordinary local model before the editor opens.
 
 **Current code.** `src/lib/persistence/community-catalogs.ts` and `src/routes/models/community.tsx`.
 
@@ -180,30 +202,56 @@ Routes and layouts (TanStack Router)
 
 **Current code.** `src/routes/__root.tsx`, `src/routes/models/`, `src/routes/edit.$modelId.tsx`, and `src/main.tsx`.
 
-### 14. Keep performance testing separate until its integration contract is ready
+### 14. Treat external biological assistance as optional enrichment
 
-**Decision status.** **In progress, not part of `main` architecture.** The available WIP commit `94e00e8` adds Playwright, graph bridges, model generation, a performance report script, and performance specifications. It is not an ancestor of the current `main` tip.
+**Decision.** Node creation may query NCBI for gene-name suggestions, but users can always create a custom node without a network response. Suggestions enrich input rather than define model validity or identity.
 
-**Why it matters.** This indicates an intended black-box performance harness that can drive the browser and exercise generated graph sizes, rather than a production runtime subsystem. It should be treated as proposed architecture until the work is committed onto `main`, scripts are exposed in `package.json`, and CI policy is defined.
+**Evidence.** Commit `98e1a9b` introduced the NCBI autocomplete request. Queries shorter than two characters are ignored, requests are debounced, results are normalized and cached in memory, and stale or cancelled responses cannot replace the current query's results.
+
+**Why it matters.** This partially addresses external biological metadata integration without coupling the canonical model or core editing workflow to a third-party service. The editor remains usable when the service is unavailable.
+
+**Trade-off.** The integration uses NCBI's callback-based autocomplete endpoint from the browser. It is not a general metadata-validation subsystem, and its availability, response shape, and cross-origin behaviour remain external dependencies.
+
+**Current code.** `src/components/views/editor/dialogs/add-node-dialog.tsx`.
+
+### 15. Scale editor work with visible, affected, or semantically changed elements
+
+**Decision status.** **Implemented on the `performance` branch, not yet merged into `main`.** Large-graph responsiveness is addressed through a coordinated set of policies rather than one isolated optimization.
+
+**Evidence.** Commit `e635caa` enables React Flow's `onlyRenderVisibleElements`, introduces stable edge-render metadata, centralizes selection work, indexes incident edges for dragging, and moves rule and level validation into an incremental semantic pipeline. Commit `90859fd` defers or reduces expensive property-panel content. Commit `26d4194` removes full snapshots from history entries and moves persistence serialization off the main thread. Commit `bcc83b6` keeps model-opening transitions visible while heavy work completes.
+
+**Why it matters.** A local interaction should not routinely scale with every node and edge in a model. The architecture distinguishes viewport work, semantic work, local topology changes, history mutations, and durable serialization so that each subsystem processes the smallest relevant set.
+
+**Trade-off.** These optimizations add indexes, revision signals, worker state, and explicit transition stages. Correctness now depends on reliably classifying semantic versus presentation changes and flushing pending persistence work at lifecycle boundaries.
+
+**Current code.** `src/components/views/editor/graph/graph.tsx`, `src/components/views/editor/graph/validation.ts`, `src/components/views/editor/graph/utils/node-drag.ts`, `src/components/views/editor/graph/edge-render-metadata-provider.tsx`, `src/store/history.ts`, and `src/lib/persistence/`.
+
+### 16. Keep performance testing separate until its integration contract is ready
+
+**Decision status.** **In progress, not part of the active source tree.** The WIP commit `94e00e8` contains Playwright configuration, graph bridges, model generation, reporting scripts, and performance specifications, but it is not an ancestor of either `main` or the current `performance` branch. The checkout contains an audit and recorded result artifacts, not the executable harness.
+
+**Why it matters.** The history shows an intended black-box harness that can exercise generated graph sizes and format conversions, but benchmark results should not be presented as a maintained test capability until the scripts are committed, exposed in `package.json`, and assigned CI thresholds and environment controls.
 
 ## Cross-Cutting Architectural Principles
 
-The decisions above repeatedly express four principles:
+The decisions above repeatedly express five principles:
 
 1. **Canonicalize at boundaries.** External files, browser storage, and history all map to a controlled internal model rather than exposing framework objects or source-format data throughout the application.
 2. **Prefer domain semantics over generic state mechanics.** Rules are parsed, history ignores canvas noise, and interchange is format-specific where the biology requires it.
 3. **Keep browser constraints visible.** The static deployment and OPFS choice avoid a backend, but the UI, caching policy, and export workflows acknowledge storage and network limits.
-4. **Make expensive work incremental.** Metadata is separate from snapshots, catalogues are cached and refreshed conditionally, and history stores diffs rather than complete undo snapshots.
+4. **Make expensive work incremental.** Metadata is separate from snapshots, catalogues are cached and refreshed conditionally, validation follows semantic revisions, dragging follows adjacency, and history stores diffs rather than complete undo snapshots.
+5. **Degrade gracefully at network boundaries.** Community catalogues are cache-first, remote models become local copies before editing, and gene suggestions are optional.
 
 ## Superseded or Stale Components
 
-| Component                        | Status                  | Replacement / action                                                                             |
-| -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| AntV G6                          | Superseded in `25012fe` | React Flow with custom regulatory elements                                                       |
-| `zustand-travel` / Travels       | Superseded in `9a05ef3` | Custom `microdiff` domain-aware journal; remove unused packages after dependency review          |
-| Generic bioLQM interchange layer | Superseded in `8693880` | Dedicated BNET, SBML, GINML, and ZGINML implementations                                          |
-| Performance-test WIP             | Not integrated          | Decide scripts, CI thresholds, and merge strategy before treating it as established architecture |
+| Component                         | Status                                   | Replacement / action                                                                           |
+| --------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| AntV G6                           | Superseded in `25012fe`                  | React Flow with custom regulatory elements                                                     |
+| `zustand-travel` / Travels        | Superseded in `9a05ef3`                  | Custom `microdiff` domain-aware journal; remove unused packages after dependency review        |
+| Generic bioLQM interchange layer  | Superseded in `8693880`                  | Dedicated BNET, SBML, GINML, and ZGINML implementations                                        |
+| Snapshot-per-history-entry design | Superseded in `26d4194` on `performance` | Patch-only entries over one canonical state                                                    |
+| Performance-test WIP              | Not integrated                           | Commit the harness, expose scripts, and define reproducible CI thresholds before relying on it |
 
 ## Verification Notes
 
-This report is a code-and-history analysis, not a claim that every historical commit represents a final decision. In particular, the status of dependencies and the performance-test WIP was verified against the current checked-out source rather than inferred solely from commit messages.
+This report is a code-and-history analysis, not a claim that every historical commit represents a final decision. The current checkout contains production changes that are not yet on `main`; those decisions are labelled as `performance`-branch refinements. The performance harness remains available only through WIP history, while the audit and recorded result files in the checkout are evidence artifacts rather than runnable tests. Dependency status, branch ancestry, and active source imports were verified against the repository rather than inferred solely from commit messages.

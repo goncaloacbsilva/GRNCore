@@ -1,0 +1,78 @@
+name: Publish desktop packages
+
+on:
+    workflow_run:
+        workflows: ['Deploy static content to Pages']
+        types: [completed]
+        branches: ['main']
+
+permissions:
+    contents: write
+
+concurrency:
+    group: desktop-packages-${{ github.event.workflow_run.head_branch }}
+    cancel-in-progress: false
+
+jobs:
+    publish-tauri:
+        if: github.event.workflow_run.conclusion == 'success'
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - platform: macos-latest
+                      args: --target aarch64-apple-darwin
+                    - platform: macos-latest
+                      args: --target x86_64-apple-darwin
+                    - platform: ubuntu-22.04
+                      args: ''
+                    - platform: windows-latest
+                      args: ''
+        runs-on: ${{ matrix.platform }}
+
+        steps:
+            - name: Checkout deployed revision
+              uses: actions/checkout@v5
+              with:
+                  ref: ${{ github.event.workflow_run.head_sha }}
+
+            - name: Install Linux dependencies
+              if: matrix.platform == 'ubuntu-22.04'
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y libwebkit2gtk-4.0-dev libappindicator3-dev librsvg2-dev patchelf
+
+            - name: Set up Node
+              uses: actions/setup-node@v6
+              with:
+                  node-version: lts/*
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+
+            - name: Install Rust
+              uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+            - name: Cache Rust build artifacts
+              uses: swatinem/rust-cache@v2
+              with:
+                  workspaces: './src-tauri -> target'
+
+            - name: Install frontend dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Build and publish desktop packages
+              uses: tauri-apps/tauri-action@v1
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              with:
+                  tagName: app-v__VERSION__
+                  releaseName: 'GRN Core v__VERSION__'
+                  releaseBody: 'Download the appropriate package for your operating system from the assets below.'
+                  releaseDraft: false
+                  prerelease: false
+                  releaseCommitish: ${{ github.event.workflow_run.head_sha }}
+                  tauriScript: bun run tauri
+                  args: ${{ matrix.args }}
